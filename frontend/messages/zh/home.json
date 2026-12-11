@@ -53,6 +53,10 @@
       "label": "自动 9:16",
       "hint": "跟随人脸的竖屏裁切"
     },
+    "vertical_fill": {
+      "label": "全屏 9:16",
+      "hint": "每个镜头都铺满，适合电影"
+    },
     "vertical_pan": {
       "label": "说话人跟随",
       "hint": "跟着正在说话的人"

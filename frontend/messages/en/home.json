@@ -53,6 +53,10 @@
       "label": "Auto 9:16",
       "hint": "Face-tracked vertical crop"
     },
+    "vertical_fill": {
+      "label": "Full 9:16",
+      "hint": "Fills every shot, best for movies"
+    },
     "vertical_pan": {
       "label": "Speaker pan",
       "hint": "Follows whoever is talking"

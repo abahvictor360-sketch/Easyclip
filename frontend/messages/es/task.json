@@ -126,5 +126,18 @@
     "full": "Transcripción completa",
     "forTitle": "Transcripción de {title}",
     "complete": "Transcripción completa de este clip"
+  },
+  "postCopy": {
+    "title": "Listo para publicar",
+    "generate": "Escribir texto y hashtags",
+    "writing": "Escribiendo...",
+    "rewrite": "Reescribir",
+    "caption": "Texto",
+    "hashtags": "Hashtags",
+    "keywords": "Palabras clave",
+    "keywordsHint": "Úsalas en la descripción de YouTube, etiquetas y términos de búsqueda.",
+    "copy": "Copiar",
+    "copyAll": "Copiar todo",
+    "error": "No se pudo escribir el texto. Inténtalo de nuevo."
   }
 }

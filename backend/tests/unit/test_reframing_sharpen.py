@@ -94,3 +94,23 @@ def test_split_layout_sharpens_both_tiles(tmp_path):
     assert ok is True
     graph = commands[0][commands[0].index("-filter_complex") + 1]
     assert graph.count(UPSCALE_SHARPEN_FILTER) == 2
+
+
+def test_fill_mode_never_letterboxes_faceless_shots():
+    # Faces only in the first half: "vertical" letterboxes the faceless half,
+    # "vertical_fill" keeps a full-frame crop throughout.
+    track = [(t * 0.25, 900.0 if t < 40 else None) for t in range(80)]
+    plan = [{"start": 0.0, "end": 10.0, "kind": "face"}, {"start": 10.0, "end": 20.0, "kind": "fit"}]
+    with (
+        patch.object(reframing, "ffprobe_duration", return_value=20.0),
+        patch.object(reframing, "analyze_vertical_clip", return_value=(track, [10.0], [])),
+        patch.object(reframing, "build_layout_plan", return_value=plan),
+        patch.object(reframing, "build_crop_trajectory", return_value=[(0.0, 656), (20.0, 656)]),
+        patch.object(reframing, "trajectory_has_movement", return_value=False),
+    ):
+        smart, _, _ = reframing.build_vertical_filter_plan(Path("clip.mp4"), 1920, 1080)
+        fill, fill_mode, _ = reframing.build_vertical_filter_plan(Path("clip.mp4"), 1920, 1080, fill=True)
+
+    assert "gblur" in smart
+    assert "gblur" not in fill and "force_original_aspect_ratio=decrease" not in fill
+    assert fill.startswith("crop=") and fill_mode == "vf"

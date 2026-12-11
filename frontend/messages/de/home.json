@@ -53,6 +53,10 @@
       "label": "Auto 9:16",
       "hint": "Vertikaler Zuschnitt, der dem Gesicht folgt"
     },
+    "vertical_fill": {
+      "label": "Voll 9:16",
+      "hint": "Füllt jede Einstellung, ideal für Filme"
+    },
     "vertical_pan": {
       "label": "Sprecher-Schwenk",
       "hint": "Folgt der Person, die gerade spricht"

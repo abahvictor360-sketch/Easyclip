@@ -1222,8 +1222,13 @@ def build_vertical_filter_plan(
     height: int,
     speaker_turns: Optional[List[Dict[str, Any]]] = None,
     speaker_words: Optional[List[Dict[str, Any]]] = None,
+    fill: bool = False,
 ) -> Tuple[str, str, Optional[float]]:
     """Build the 9:16 reframing filter for the default vertical mode.
+
+    With ``fill`` every shot is cropped to fill the frame: no blurred
+    letterbox for faceless shots and no stacked or gallery layouts. Suits
+    films and dramas, where a faceless shot is still footage, not a slide.
 
     Returns (filter, mode, caption_y). mode 'vf' is a simple crop chain; mode
     'complex' is a filter_complex producing [vout]. caption_y is a 0-1 output
@@ -1288,7 +1293,9 @@ def build_vertical_filter_plan(
     # Decide the layout over time. All-face clips skip the compositor (cheaper).
     plan = build_layout_plan(track, scene_cuts, duration)
     fit_intervals = [(s["start"], s["end"]) for s in plan if s["kind"] == "fit"]
-    if not fit_intervals:
+    if fill:
+        fit_intervals = []
+    if not fit_intervals and not fill:
         talking = choose_talking_head_layout(width, height, face_samples, scene_cuts)
         if talking:
             logger.info(
@@ -1435,7 +1442,8 @@ def render_reframed_clip_ffmpeg(
         video_filter, mode = vertical_plan
     else:
         video_filter, mode, _caption_y = build_vertical_filter_plan(
-            input_path, width, height, speaker_turns, speaker_words
+            input_path, width, height, speaker_turns, speaker_words,
+            fill=output_format == "vertical_fill",
         )
     if mode == "complex":
         if subs:

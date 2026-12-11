@@ -53,6 +53,10 @@
       "label": "Auto 9:16",
       "hint": "Recorte vertical que segue o rosto"
     },
+    "vertical_fill": {
+      "label": "9:16 completo",
+      "hint": "Preenche cada cena, ideal para filmes"
+    },
     "vertical_pan": {
       "label": "Panorâmica do falante",
       "hint": "Segue quem está falando"

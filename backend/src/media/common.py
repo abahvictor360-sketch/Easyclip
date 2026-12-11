@@ -63,7 +63,8 @@ logger = logging.getLogger(__name__)
 
 TRANSCRIPT_CACHE_SCHEMA_VERSION = 2
 
-VALID_OUTPUT_FORMATS = {"vertical", "vertical_pan", "vertical_split", "original"}
+# "vertical_fill": like "vertical" but every shot fills 9:16 (no letterbox).
+VALID_OUTPUT_FORMATS = {"vertical", "vertical_fill", "vertical_pan", "vertical_split", "original"}
 
 EMOJI_FONT_NAME = "Noto Color Emoji"
 

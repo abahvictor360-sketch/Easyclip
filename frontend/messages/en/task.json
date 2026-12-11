@@ -126,5 +126,18 @@
     "full": "Full transcript",
     "forTitle": "Transcript for {title}",
     "complete": "Complete transcript for this clip"
+  },
+  "postCopy": {
+    "title": "Ready to post",
+    "generate": "Write caption & hashtags",
+    "writing": "Writing...",
+    "rewrite": "Rewrite",
+    "caption": "Caption",
+    "hashtags": "Hashtags",
+    "keywords": "Keywords",
+    "keywordsHint": "Use these in the YouTube description, tags and on-screen search terms.",
+    "copy": "Copy",
+    "copyAll": "Copy all",
+    "error": "Could not write a caption. Try again."
   }
 }

@@ -126,5 +126,18 @@
     "full": "Transcrição completa",
     "forTitle": "Transcrição de {title}",
     "complete": "Transcrição completa deste clipe"
+  },
+  "postCopy": {
+    "title": "Pronto para publicar",
+    "generate": "Escrever legenda e hashtags",
+    "writing": "Escrevendo...",
+    "rewrite": "Reescrever",
+    "caption": "Legenda",
+    "hashtags": "Hashtags",
+    "keywords": "Palavras-chave",
+    "keywordsHint": "Use na descrição do YouTube, tags e termos de busca.",
+    "copy": "Copiar",
+    "copyAll": "Copiar tudo",
+    "error": "Não foi possível escrever a legenda. Tente novamente."
   }
 }

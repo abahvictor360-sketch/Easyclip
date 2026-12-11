@@ -126,5 +126,18 @@
     "full": "Vollständiges Transkript",
     "forTitle": "Transkript für {title}",
     "complete": "Vollständiges Transkript für diesen Clip"
+  },
+  "postCopy": {
+    "title": "Bereit zum Posten",
+    "generate": "Caption & Hashtags schreiben",
+    "writing": "Wird geschrieben...",
+    "rewrite": "Neu schreiben",
+    "caption": "Caption",
+    "hashtags": "Hashtags",
+    "keywords": "Keywords",
+    "keywordsHint": "Für YouTube-Beschreibung, Tags und Suchbegriffe verwenden.",
+    "copy": "Kopieren",
+    "copyAll": "Alles kopieren",
+    "error": "Caption konnte nicht erstellt werden. Bitte erneut versuchen."
   }
 }

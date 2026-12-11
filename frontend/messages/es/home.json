@@ -53,6 +53,10 @@
       "label": "Auto 9:16",
       "hint": "Recorte vertical que sigue el rostro"
     },
+    "vertical_fill": {
+      "label": "9:16 completo",
+      "hint": "Llena cada toma, ideal para películas"
+    },
     "vertical_pan": {
       "label": "Paneo del hablante",
       "hint": "Sigue a quien está hablando"

@@ -11,6 +11,7 @@ from ...media.branding import save_branding
 from ...media.common import MAX_RENDERED_CLIP_SECONDS
 from ...remote_video import get_remote_video_info, is_facebook_url
 from ...local_video import clean_path, is_local_path, resolve_host_video
+from ...post_copy import generate_post_copy
 from ...media.ffmpeg import ffprobe_duration
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
@@ -1117,6 +1118,49 @@ async def regenerate_clip(
         logger.error(f"Error regenerating clip: {e}")
         raise HTTPException(
             status_code=500, detail=f"Error regenerating clip: {str(e)}"
+        )
+
+
+@router.post("/{task_id}/clips/{clip_id}/post-copy")
+async def clip_post_copy(
+    task_id: str, clip_id: str, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Caption, keywords and hashtags for posting a clip; cached per clip."""
+    try:
+        payload = await _read_json_object(request)
+        refresh = payload.get("refresh") is True
+
+        task_service = TaskService(db)
+        await _require_task_owner(request, task_service, db, task_id)
+        clip = await task_service.clip_repo.get_clip_by_id(db, clip_id)
+        if not clip or str(clip.get("task_id")) != task_id:
+            raise HTTPException(status_code=404, detail="Clip not found")
+
+        metadata = await _load_task_source_metadata(task_id, db=db)
+        cached = (metadata.get("post_copy") or {}).get(clip_id)
+        if cached and not refresh:
+            return {"post_copy": cached, "cached": True}
+
+        task_record = await task_service.task_repo.get_task_by_id(db, task_id)
+        post_copy = await generate_post_copy(
+            clip.get("text") or "",
+            clip.get("hook_title"),
+            (task_record or {}).get("source_title"),
+        )
+        # Re-read so a concurrent settings save is not overwritten.
+        metadata = await _load_task_source_metadata(task_id, db=db)
+        metadata["post_copy"] = {**(metadata.get("post_copy") or {}), clip_id: post_copy}
+        await _save_task_source_metadata(task_id, metadata, db=db)
+        return {"post_copy": post_copy, "cached": False}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error writing post caption: {e}")
+        raise HTTPException(
+            status_code=502,
+            detail="Could not write a caption right now. Check that an AI key in .env has credit, then try again.",
         )
 
 

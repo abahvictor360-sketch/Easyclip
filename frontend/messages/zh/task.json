@@ -126,5 +126,18 @@
     "full": "完整文稿",
     "forTitle": "{title} 的文稿",
     "complete": "此片段的完整文稿"
+  },
+  "postCopy": {
+    "title": "发布文案",
+    "generate": "生成文案和话题标签",
+    "writing": "正在生成...",
+    "rewrite": "重写",
+    "caption": "文案",
+    "hashtags": "话题标签",
+    "keywords": "关键词",
+    "keywordsHint": "可用于 YouTube 简介、标签和搜索词。",
+    "copy": "复制",
+    "copyAll": "全部复制",
+    "error": "无法生成文案，请重试。"
   }
 }

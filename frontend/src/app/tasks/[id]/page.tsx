@@ -65,6 +65,7 @@ import { FontSelectOption, type FontOption } from "@/components/font-select-opti
 import { CaptionStylePreview } from "@/components/caption-preview";
 import { ClipPostList, ClipPublishButton, useSocialPostToasts } from "@/components/clip-publisher";
 import { AssignSendButton } from "@/components/assign-send-button";
+import { PostCopyPanel } from "@/components/post-copy-panel";
 import {
   ACTIVE_POST_STATUSES,
   type SocialConnection,
@@ -833,6 +834,9 @@ export default function TaskPage() {
           </>
         ) : null}
       >
+        {focusedClip && task?.status === "completed" && !readOnly && (
+          <PostCopyPanel taskId={task.id} clipId={focusedClip.id} />
+        )}
         {focusedClip && (
           <ClipPostList
             posts={socialPosts.filter((post) => post.clip_id === focusedClip.id)}
