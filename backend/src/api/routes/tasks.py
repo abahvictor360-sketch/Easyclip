@@ -19,7 +19,10 @@ from pathlib import Path
 from contextlib import aclosing
 import json
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
+import shutil
+import tempfile
+import zipfile
 import inspect
 import re
 import secrets
@@ -916,6 +919,72 @@ async def delete_clip(
     except Exception as e:
         logger.error(f"Error deleting clip: {e}")
         raise HTTPException(status_code=500, detail=f"Error deleting clip: {str(e)}")
+
+
+def _zip_entry_name(index: int, clip: Dict[str, Any]) -> str:
+    """'01 - Hook title.mp4', safe on Windows, macOS and phones."""
+    title = clip.get("hook_title") or Path(clip.get("filename") or "clip").stem
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(title))
+    title = " ".join(title.split()).strip(" .")[:80] or "clip"
+    return f"{index:02d} - {title}.mp4"
+
+
+def _build_clips_zip(files: List[tuple[Path, str]], zip_path: Path) -> None:
+    # Videos are already compressed: store them as-is so zipping is fast.
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+        for path, name in files:
+            archive.write(path, arcname=name)
+
+
+@router.get("/{task_id}/download-all")
+async def download_all_clips(
+    task_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db, scope="function"),
+):
+    """Every clip of a task in one zip, in clip order, named by hook title."""
+    try:
+        task_service = TaskService(db)
+        await _require_task_reader(request, task_service, db, task_id)
+        task_record = await task_service.task_repo.get_task_by_id(db, task_id)
+        clips = await task_service.clip_repo.get_clips_by_task(db, task_id)
+        await db.close()
+        if not clips:
+            raise HTTPException(status_code=404, detail="This project has no clips yet")
+
+        storage = MediaStorage()
+        files: List[tuple[Path, str]] = []
+        for index, clip in enumerate(clips, start=1):
+            reference = clip["file_path"]
+            path = (
+                await run_in_thread(storage.local_path, reference)
+                if is_s3(reference)
+                else Path(reference)
+            )
+            if path.exists():
+                files.append((path, _zip_entry_name(index, clip)))
+        if not files:
+            raise HTTPException(status_code=404, detail="Clip files not found")
+
+        work_dir = Path(tempfile.mkdtemp(prefix="easyclip-zip-", dir=get_config().temp_dir))
+        project = (task_record or {}).get("source_title") or "clips"
+        project = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(project))
+        project = " ".join(project.split()).strip(" .")[:60] or "clips"
+        zip_path = work_dir / f"{project} - clips.zip"
+        await run_in_thread(_build_clips_zip, files, zip_path)
+
+        return FileResponse(
+            path=str(zip_path),
+            media_type="application/zip",
+            filename=zip_path.name,
+            headers={"Cache-Control": "private, no-store"},
+            background=BackgroundTask(shutil.rmtree, work_dir, ignore_errors=True),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error zipping clips: {e}")
+        raise HTTPException(status_code=500, detail="Could not prepare the download. Please try again.")
 
 
 @router.get("/{task_id}/clips/{clip_id}/file")

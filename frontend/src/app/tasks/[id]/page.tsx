@@ -43,6 +43,7 @@ import {
   Check,
   Clapperboard,
   Clock,
+  Download,
   Edit2,
   Link2Off,
   Loader2,
@@ -721,6 +722,11 @@ export default function TaskPage() {
               <>
                 <Button size="sm" variant="outline" onClick={() => setSettingsSheetOpen(true)}>
                   <Settings2 className="size-4" /><span className="hidden sm:inline">{t("restyle")}</span>
+                </Button>
+                <Button size="sm" variant="outline" asChild>
+                  <a href={`${taskApiUrl}/${task.id}/download-all`} download>
+                    <Download className="size-4" /><span className="max-sm:sr-only">{t("downloadAll", { count: clips.length })}</span>
+                  </a>
                 </Button>
                 <div className="inline-flex items-center rounded-md border shadow-xs">
                   <Button size="sm" variant="ghost" className="rounded-r-none" onClick={handleCopyShareLink} disabled={shareState === "copying"} aria-live="polite">

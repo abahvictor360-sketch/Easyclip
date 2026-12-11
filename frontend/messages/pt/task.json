@@ -139,5 +139,6 @@
     "copy": "Copiar",
     "copyAll": "Copiar tudo",
     "error": "Não foi possível escrever a legenda. Tente novamente."
-  }
+  },
+  "downloadAll": "Baixar tudo ({count})"
 }

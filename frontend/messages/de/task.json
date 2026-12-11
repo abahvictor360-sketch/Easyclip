@@ -139,5 +139,6 @@
     "copy": "Kopieren",
     "copyAll": "Alles kopieren",
     "error": "Caption konnte nicht erstellt werden. Bitte erneut versuchen."
-  }
+  },
+  "downloadAll": "Alle herunterladen ({count})"
 }

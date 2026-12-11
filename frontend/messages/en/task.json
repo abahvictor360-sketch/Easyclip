@@ -139,5 +139,6 @@
     "copy": "Copy",
     "copyAll": "Copy all",
     "error": "Could not write a caption. Try again."
-  }
+  },
+  "downloadAll": "Download all ({count})"
 }

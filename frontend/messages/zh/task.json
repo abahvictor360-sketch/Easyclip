@@ -139,5 +139,6 @@
     "copy": "复制",
     "copyAll": "全部复制",
     "error": "无法生成文案，请重试。"
-  }
+  },
+  "downloadAll": "全部下载（{count}）"
 }
