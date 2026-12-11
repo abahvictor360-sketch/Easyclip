@@ -43,6 +43,9 @@ from ..clip_source_map import (
 from ..ai import get_most_relevant_parts_by_transcript
 from ..config import get_config
 from ..remote_video import download_remote_video, is_facebook_url
+from ..local_video import copy_host_video, is_local_path
+from ..full_movie import build_full_movie_segments
+from ..media.common import MAX_RENDERED_CLIP_SECONDS
 from ..media_storage import MediaStorage
 from ..media.ffmpeg import cap_video_short_side, ffprobe_duration
 
@@ -136,6 +139,8 @@ class VideoService:
         """
         if is_facebook_url(url):
             return download_remote_video(url)
+        if is_local_path(url):
+            return copy_host_video(url)
         if url.startswith(UPLOAD_URL_PREFIX):
             if url.startswith("upload://s3/"):
                 storage = MediaStorage()
@@ -438,9 +443,9 @@ class VideoService:
         video_id = get_youtube_video_id(url)
         if video_id:
             return "youtube"
-        if url.startswith(UPLOAD_URL_PREFIX) or is_facebook_url(url):
+        if url.startswith(UPLOAD_URL_PREFIX) or is_facebook_url(url) or is_local_path(url):
             return "video_url"
-        raise ValueError("Only YouTube or Facebook links, or upload:// references, are supported")
+        raise ValueError("Only YouTube or Facebook links, video file paths, or upload:// references are supported")
 
     @staticmethod
     async def process_video_complete(
@@ -461,9 +466,13 @@ class VideoService:
         progress_callback: Optional[Callable[[int, str, str], Awaitable[None]]] = None,
         should_cancel: Optional[Callable[[], Awaitable[bool]]] = None,
         performance_context: Optional[str] = None,
+        full_movie_part_seconds: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Complete video processing pipeline.
+
+        With ``full_movie_part_seconds`` the AI step is skipped and the whole
+        video is split into consecutive parts of about that length.
         Returns dict with segments and clips info.
 
         progress_callback: Optional function to call with progress updates
@@ -503,7 +512,7 @@ class VideoService:
             else:
                 video_path = (
                     await run_in_thread(VideoService.resolve_local_video_path, url)
-                    if url.startswith("upload://s3/") or is_facebook_url(url)
+                    if url.startswith("upload://s3/") or is_facebook_url(url) or is_local_path(url)
                     else VideoService.resolve_local_video_path(url)
                 )
                 if not video_path.exists():
@@ -549,6 +558,30 @@ class VideoService:
             # Step 3: AI analysis
             if should_cancel and await should_cancel():
                 raise Exception("Task cancelled")
+
+            if full_movie_part_seconds:
+                # Full-movie mode: the whole timeline in back-to-back parts, no AI pick.
+                if progress_callback:
+                    await progress_callback(50, "Splitting the full video into parts...", "processing")
+                parts = build_full_movie_segments(
+                    (load_cached_transcript_data(video_path) or {}).get("words"),
+                    VideoService._get_file_duration(video_path) or 0.0,
+                    float(full_movie_part_seconds),
+                    MAX_RENDERED_CLIP_SECONDS,
+                    runtime_config.full_movie_max_parts,
+                )
+                if not parts:
+                    raise Exception("Could not split this video into parts")
+                return {
+                    "segments": parts,
+                    "segments_to_render": parts,
+                    "video_path": str(video_path),
+                    "clips": [],
+                    "summary": None,
+                    "key_topics": [],
+                    "transcript": transcript,
+                    "analysis_json": None,
+                }
 
             if progress_callback:
                 await progress_callback(

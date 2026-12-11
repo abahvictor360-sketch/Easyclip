@@ -10,6 +10,10 @@ services:
     environment:
       - YTDLP_COOKIES_FILE=/app/cookies/youtube.txt
       - FACEBOOK_COOKIES_FILE=/app/cookies/facebook.txt
+      # AI fallback order after LLM (comma list, or "none"); empty = every provider with a key.
+      - LLM_FALLBACKS=${LLM_FALLBACKS:-}
+      # Pasted file paths: host folders shared read-only (set HOST_*_DIR in .env).
+      - HOST_PATH_MAP=${HOST_DOWNLOADS_DIR:-}=/host-media/downloads;${HOST_VIDEOS_DIR:-}=/host-media/videos;${HOST_DESKTOP_DIR:-}=/host-media/desktop;${HOST_DOCUMENTS_DIR:-}=/host-media/documents
       - YTDLP_POT_PROVIDER_URL=http://pot:4416
       # Empty = yt-dlp default clients; mweb streams started returning 403 (2026-11).
       - YTDLP_PLAYER_CLIENT=${YTDLP_PLAYER_CLIENT:-}
@@ -33,6 +37,10 @@ services:
     volumes:
       - ./cookies:/app/cookies
       - ./audio:/app/audio
+      - ${HOST_DOWNLOADS_DIR:-./host-media/downloads}:/host-media/downloads:ro
+      - ${HOST_VIDEOS_DIR:-./host-media/videos}:/host-media/videos:ro
+      - ${HOST_DESKTOP_DIR:-./host-media/desktop}:/host-media/desktop:ro
+      - ${HOST_DOCUMENTS_DIR:-./host-media/documents}:/host-media/documents:ro
       - ${HOST_USER_FONTS_DIR:-./fonts-local}:/host-fonts/user:ro
       - ${HOST_SYSTEM_FONTS_DIR:-/usr/share/fonts}:/host-fonts/windows:ro
     depends_on:
@@ -41,6 +49,10 @@ services:
     environment:
       - YTDLP_COOKIES_FILE=/app/cookies/youtube.txt
       - FACEBOOK_COOKIES_FILE=/app/cookies/facebook.txt
+      # AI fallback order after LLM (comma list, or "none"); empty = every provider with a key.
+      - LLM_FALLBACKS=${LLM_FALLBACKS:-}
+      # Pasted file paths: host folders shared read-only (set HOST_*_DIR in .env).
+      - HOST_PATH_MAP=${HOST_DOWNLOADS_DIR:-}=/host-media/downloads;${HOST_VIDEOS_DIR:-}=/host-media/videos;${HOST_DESKTOP_DIR:-}=/host-media/desktop;${HOST_DOCUMENTS_DIR:-}=/host-media/documents
       - YTDLP_POT_PROVIDER_URL=http://pot:4416
       # Empty = yt-dlp default clients; mweb streams started returning 403 (2026-11).
       - YTDLP_PLAYER_CLIENT=${YTDLP_PLAYER_CLIENT:-}
@@ -64,6 +76,10 @@ services:
     volumes:
       - ./cookies:/app/cookies
       - ./audio:/app/audio
+      - ${HOST_DOWNLOADS_DIR:-./host-media/downloads}:/host-media/downloads:ro
+      - ${HOST_VIDEOS_DIR:-./host-media/videos}:/host-media/videos:ro
+      - ${HOST_DESKTOP_DIR:-./host-media/desktop}:/host-media/desktop:ro
+      - ${HOST_DOCUMENTS_DIR:-./host-media/documents}:/host-media/documents:ro
       - ${HOST_USER_FONTS_DIR:-./fonts-local}:/host-fonts/user:ro
       - ${HOST_SYSTEM_FONTS_DIR:-/usr/share/fonts}:/host-fonts/windows:ro
     depends_on:

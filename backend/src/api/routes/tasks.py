@@ -8,7 +8,10 @@ from fastapi.responses import FileResponse, RedirectResponse
 from starlette.background import BackgroundTask
 from ...media_storage import MediaStorage, is_s3, media_work
 from ...media.branding import save_branding
+from ...media.common import MAX_RENDERED_CLIP_SECONDS
 from ...remote_video import get_remote_video_info, is_facebook_url
+from ...local_video import clean_path, is_local_path, resolve_host_video
+from ...media.ffmpeg import ffprobe_duration
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 from pathlib import Path
@@ -93,6 +96,34 @@ async def _preflight_youtube_source(url: str, duration_limit: int) -> Dict[str, 
             },
         )
     return metadata
+
+
+async def _preflight_local_source(path: str, duration_limit: int) -> float:
+    """Length of a video picked by its file path on the host computer."""
+    try:
+        mapped = resolve_host_video(path)
+        duration = await run_in_thread(ffprobe_duration, mapped)
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("Invalid video duration")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "LOCAL_VIDEO_UNAVAILABLE", "message": f"{exc} No minutes were used."},
+        ) from None
+    if duration > duration_limit:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "VIDEO_TOO_LONG",
+                "message": (
+                    f"This video is {duration / 60:.1f} minutes long. Videos can be "
+                    f"up to {duration_limit / 60:g} minutes. No minutes were used."
+                ),
+                "duration_seconds": duration,
+                "max_duration_seconds": duration_limit,
+            },
+        )
+    return duration
 
 
 async def _preflight_facebook_source(url: str, duration_limit: int) -> Dict[str, Any]:
@@ -297,6 +328,13 @@ def _merge_task_source_metadata(
     for key in ("background_music", "sound_effects"):
         if isinstance((sound_settings or {}).get(key), bool):
             merged[key] = sound_settings[key]
+    # Clip mode: "best" (AI picks moments) or "full" (whole video in parts).
+    clip_mode = (sound_settings or {}).get("clip_mode")
+    if clip_mode in {"best", "full"}:
+        merged["clip_mode"] = clip_mode
+        part_seconds = (sound_settings or {}).get("part_seconds")
+        if clip_mode == "full" and isinstance(part_seconds, (int, float)) and not isinstance(part_seconds, bool):
+            merged["part_seconds"] = int(min(max(part_seconds, 30), MAX_RENDERED_CLIP_SECONDS))
 
     return merged
 
@@ -458,6 +496,12 @@ async def create_task(request: Request, db: AsyncSession = Depends(get_db)):
             )
             source_title = source_title or metadata.get("title") or "YouTube Video"
             duration_seconds = float(metadata["duration"])
+        elif is_local_path(raw_source["url"]):
+            raw_source["url"] = clean_path(raw_source["url"])
+            duration_seconds = await _preflight_local_source(
+                raw_source["url"], billing["max_upload_duration_seconds"]
+            )
+            source_title = source_title or Path(raw_source["url"].replace("\\", "/")).stem
         elif is_facebook_url(raw_source["url"]):
             metadata = await _preflight_facebook_source(
                 raw_source["url"], billing["max_upload_duration_seconds"]

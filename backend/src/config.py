@@ -20,6 +20,8 @@ class Config:
         self.youtube_data_api_key = self._get_runtime_setting("YOUTUBE_DATA_API_KEY")
         # Optional Netscape cookies.txt for yt-dlp when YouTube asks to sign in.
         self.ytdlp_cookies_file = self._get_optional_env("YTDLP_COOKIES_FILE")
+        # Full-movie mode: most parts one video may be split into.
+        self.full_movie_max_parts = int(os.getenv("FULL_MOVIE_MAX_PARTS", "200"))
         # Optional cookies.txt for private or group Facebook videos.
         self.facebook_cookies_file = self._get_optional_env("FACEBOOK_COOKIES_FILE")
         # Optional bgutil PO token server and YouTube client, used without cookies.
@@ -346,6 +348,25 @@ class Config:
         if os.path.exists("/.dockerenv"):
             return DOCKER_OLLAMA_BASE_URL
         return LOCAL_OLLAMA_BASE_URL
+
+    def llm_fallback_models(self) -> list[str]:
+        """Models to try after LLM fails (no credit, retired model, outage).
+
+        LLM_FALLBACKS lists them explicitly (comma separated, "none" to turn
+        fallback off). Otherwise every provider with a configured key is used.
+        """
+        explicit = (self._get_optional_env("LLM_FALLBACKS") or "").strip()
+        if explicit.lower() == "none":
+            return []
+        if explicit:
+            return [name.strip() for name in explicit.split(",") if name.strip()]
+        candidates = [
+            (self.google_api_key, "google-gla:gemini-3-flash-preview"),
+            (self.anthropic_api_key, "anthropic:claude-sonnet-5-5"),
+            (self.openai_api_key, "openai:gpt-5.2"),
+            (self.openrouter_api_key, "openrouter:anthropic/claude-sonnet-5.5"),
+        ]
+        return [model for key, model in candidates if key]
 
     def _infer_default_llm(self) -> str:
         """

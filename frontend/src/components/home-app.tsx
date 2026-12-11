@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle, ArrowRight, ArrowUp, Captions, CaptionsOff, Check, ChevronDown, Crop, FileVideo,
-  Loader2, Music, Paintbrush, Paperclip, Tag, Upload, Wand2, X, Youtube,
+  Film, Loader2, Music, Paintbrush, Paperclip, Tag, Upload, Wand2, X, Youtube,
 } from "lucide-react";
 import { CaptionSizeControl } from "@/components/caption-size-control";
 import { FONT_SEARCH_THRESHOLD, getYouTubeThumbnailUrl, uploadVideoFile } from "@/lib/video-upload";
@@ -51,6 +51,8 @@ const FRAMING_IDS: OutputFormat[] = ["vertical", "vertical_pan", "vertical_split
 type BrandPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 const BRAND_POSITIONS: BrandPosition[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
 const BRAND_STORAGE_KEY = "easyclip.branding";
+// Full-movie part lengths in seconds; the backend caps them at CLIP_MAX_SECONDS.
+const PART_LENGTHS = [60, 90, 120, 180];
 // Matches the backend's limit (media/branding.py MAX_LOGO_BYTES).
 const BRAND_LOGO_MAX_BYTES = 2_000_000;
 
@@ -104,6 +106,8 @@ export default function HomeApp() {
   const [backgroundMusic, setBackgroundMusic] = useState(false);
   const [soundEffects, setSoundEffects] = useState(false);
   const soundCount = Number(backgroundMusic) + Number(soundEffects);
+  const [clipMode, setClipMode] = useState<"best" | "full">("best");
+  const [partSeconds, setPartSeconds] = useState<number>(120);
   const [brandText, setBrandText] = useState("");
   const [brandPosition, setBrandPosition] = useState<BrandPosition>("top-right");
   const [brandLogo, setBrandLogo] = useState<string | null>(null);
@@ -308,6 +312,8 @@ export default function HomeApp() {
           filtered_words: normalizedFilteredWords,
           background_music: backgroundMusic,
           sound_effects: soundEffects,
+          clip_mode: clipMode,
+          part_seconds: clipMode === "full" ? partSeconds : undefined,
           branding: brandActive
             ? { text: brandText.trim() || null, position: brandPosition, logo_data_url: brandLogo }
             : undefined,
@@ -636,6 +642,56 @@ export default function HomeApp() {
                     <label htmlFor="filtered-words" className="text-xs font-medium text-muted-foreground">{t("extraWords")}</label>
                     <Input id="filtered-words" value={filteredWords} onChange={(e) => setFilteredWords(e.target.value)} placeholder={t("extraWordsPlaceholder")} className="h-8" />
                   </div>
+                </PopoverContent>
+              </Popover>
+
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Chip disabled={controlsDisabled} active={clipMode === "full"}>
+                    <Film className="size-3.5" />{clipMode === "full" ? t("clipModeFull") : t("clipModeBest")}
+                    <ChevronDown className="size-3 opacity-60" />
+                  </Chip>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[min(92vw,340px)] space-y-4 rounded-2xl">
+                  <div>
+                    <p className="text-sm font-medium">{t("clipModeTitle")}</p>
+                    <p className="text-xs text-muted-foreground">{t("clipModeBody")}</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("clipModeTitle")}>
+                    {(["best", "full"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={clipMode === mode}
+                        onClick={() => setClipMode(mode)}
+                        className={cn("rounded-xl border p-3 text-left transition-colors hover:bg-accent", clipMode === mode && "border-foreground ring-1 ring-foreground")}
+                      >
+                        <span className="block text-sm font-medium">{mode === "full" ? t("clipModeFull") : t("clipModeBest")}</span>
+                        <span className="block text-xs text-muted-foreground">{mode === "full" ? t("clipModeFullHint") : t("clipModeBestHint")}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {clipMode === "full" && (
+                    <div className="space-y-1.5">
+                      <p className="text-sm font-medium">{t("partLength")}</p>
+                      <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={t("partLength")}>
+                        {PART_LENGTHS.map((seconds) => (
+                          <button
+                            key={seconds}
+                            type="button"
+                            role="radio"
+                            aria-checked={partSeconds === seconds}
+                            onClick={() => setPartSeconds(seconds)}
+                            className={cn("rounded-lg border px-2 py-1.5 text-xs transition-colors hover:bg-accent", partSeconds === seconds && "border-foreground ring-1 ring-foreground")}
+                          >
+                            {seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}s`}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t("partLengthHint")}</p>
+                    </div>
+                  )}
                 </PopoverContent>
               </Popover>
 

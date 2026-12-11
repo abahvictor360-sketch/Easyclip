@@ -370,6 +370,12 @@ class TaskService(ClipEditingMixin):
                     billing.get("plan"), billing.get("subscription_status")
                 )
 
+            source_metadata = await self.task_repo.load_source_metadata(self.db, task_id)
+            full_movie = source_metadata.get("clip_mode") == "full"
+            if full_movie:
+                # Parts come from the timeline, never from a cached AI selection.
+                cached_analysis_json = None
+
             pipeline_start = perf_counter()
             result = await self.video_service.process_video_complete(
                 url=url,
@@ -389,6 +395,9 @@ class TaskService(ClipEditingMixin):
                 progress_callback=update_progress,
                 should_cancel=should_cancel,
                 performance_context=performance_context,
+                full_movie_part_seconds=(
+                    source_metadata.get("part_seconds") if full_movie else None
+                ),
             )
             stage_timings["pipeline_seconds"] = round(
                 perf_counter() - pipeline_start, 3
@@ -398,7 +407,6 @@ class TaskService(ClipEditingMixin):
             normalized_cleanup_settings = normalize_clip_cleanup_settings(
                 **(cleanup_settings or {})
             )
-            source_metadata = await self.task_repo.load_source_metadata(self.db, task_id)
             add_music = source_metadata.get("background_music") is True
             add_sound_effects = source_metadata.get("sound_effects") is True
             transcript_data = (
@@ -430,7 +438,9 @@ class TaskService(ClipEditingMixin):
                 source_type=source_type,
                 video_path=MediaStorage().source_reference(url) if url.startswith("upload://s3/") else result.get("video_path"),
                 transcript_text=result.get("transcript"),
-                analysis_json=None if performance_context else result.get("analysis_json"),
+                analysis_json=(
+                    None if (performance_context or full_movie) else result.get("analysis_json")
+                ),
             )
 
             video_path = Path(result["video_path"])

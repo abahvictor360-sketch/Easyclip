@@ -13,8 +13,9 @@ import re
 
 import httpx
 from pydantic_ai import Agent, NativeOutput, PromptedOutput
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 from pydantic_ai.models import Model
+from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.profiles.openai import OpenAIModelProfile
@@ -531,7 +532,39 @@ def _get_missing_llm_key_error(model_name: str, runtime_config: Config) -> Optio
     return None
 
 
+def _llm_chain(runtime_config: Config, model_name: str | None = None) -> List[str]:
+    """The primary model, then fallbacks whose API keys are configured."""
+    primary = model_name or runtime_config.llm
+    chain = [primary] + [m for m in runtime_config.llm_fallback_models() if m != primary]
+    usable = [m for m in chain if not _get_missing_llm_key_error(m, runtime_config)]
+    return usable or [primary]
+
+
+def _build_model_with_fallbacks(
+    runtime_config: Config, model_name: str | None = None
+) -> tuple[Any, str]:
+    """(model, provider) for an agent. Several usable models become one
+    FallbackModel that moves to the next provider on an API error (no credit,
+    retired model, rate limit, outage); provider is then "fallback"."""
+    chain = _llm_chain(runtime_config, model_name)
+    config_error = _get_missing_llm_key_error(chain[0], runtime_config)
+    if config_error:
+        raise RuntimeError(config_error)
+    if len(chain) == 1:
+        return _build_transcript_model(runtime_config, chain[0]), _split_llm_name(chain[0])[0]
+    logger.info("LLM chain: %s", " -> ".join(chain))
+    models = [_build_transcript_model(runtime_config, name) for name in chain]
+    # Network failures (DNS, refused, reset) also move on, not only API replies.
+    return (
+        FallbackModel(*models, fallback_on=(ModelAPIError, httpx.HTTPError, OSError)),
+        "fallback",
+    )
+
+
 def _structured_output_type(output_model, provider: str):
+    # A fallback chain mixes providers; prompted JSON works with every one.
+    if provider == "fallback":
+        return PromptedOutput(output_model)
     if provider == "openrouter":
         return NativeOutput(output_model, strict=True)
     # Newer Claude models reject the forced tool_choice that tool output uses.
@@ -549,12 +582,9 @@ async def run_structured_prompt(
     """Ask the configured LLM for one structured answer (used outside clip selection)."""
     runtime_config = get_config()
     apply_settings_to_process_env(runtime_config.as_runtime_settings())
-    config_error = _get_missing_llm_key_error(runtime_config.llm, runtime_config)
-    if config_error:
-        raise RuntimeError(config_error)
-    provider, _ = _split_llm_name(runtime_config.llm)
+    model, provider = _build_model_with_fallbacks(runtime_config)
     agent = Agent(
-        model=_build_transcript_model(runtime_config),
+        model=model,
         output_type=_structured_output_type(output_model, provider),
         system_prompt=system_prompt,
         output_retries=2,
@@ -610,9 +640,9 @@ def get_transcript_agent() -> Agent[None, TranscriptAnalysis]:
     """Get or create the transcript analysis agent (lazy initialization)."""
     global _transcript_agent, _transcript_agent_signature
     runtime_config = get_config()
-    provider, _ = _split_llm_name(runtime_config.llm)
     signature = (
         runtime_config.llm,
+        tuple(runtime_config.llm_fallback_models()),
         runtime_config.openai_api_key,
         runtime_config.openrouter_api_key,
         runtime_config.openrouter_fallback_model,
@@ -623,12 +653,10 @@ def get_transcript_agent() -> Agent[None, TranscriptAnalysis]:
     )
     if _transcript_agent is None or _transcript_agent_signature != signature:
         apply_settings_to_process_env(runtime_config.as_runtime_settings())
-        config_error = _get_missing_llm_key_error(runtime_config.llm, runtime_config)
-        if config_error:
-            raise RuntimeError(config_error)
+        model, provider = _build_model_with_fallbacks(runtime_config)
 
         _transcript_agent = Agent[None, TranscriptAnalysis](
-            model=_build_transcript_model(runtime_config),
+            model=model,
             output_type=_structured_output_type(TranscriptAnalysis, provider),
             system_prompt=transcript_analysis_system_prompt,
             # Some local Ollama/OpenAI-compatible endpoints can return formatted
@@ -689,9 +717,9 @@ def get_rerank_agent() -> Agent[None, CandidateRanking]:
     global _rerank_agent, _rerank_agent_signature
     runtime_config = get_config()
     model_name = getattr(runtime_config, "rerank_llm", None) or runtime_config.llm
-    provider, _ = _split_llm_name(model_name)
     signature = (
         model_name,
+        tuple(runtime_config.llm_fallback_models()),
         runtime_config.openai_api_key,
         runtime_config.openrouter_api_key,
         runtime_config.openrouter_fallback_model,
@@ -702,12 +730,10 @@ def get_rerank_agent() -> Agent[None, CandidateRanking]:
     )
     if _rerank_agent is None or _rerank_agent_signature != signature:
         apply_settings_to_process_env(runtime_config.as_runtime_settings())
-        config_error = _get_missing_llm_key_error(model_name, runtime_config)
-        if config_error:
-            raise RuntimeError(config_error)
+        model, provider = _build_model_with_fallbacks(runtime_config, model_name)
 
         _rerank_agent = Agent[None, CandidateRanking](
-            model=_build_transcript_model(runtime_config, model_name),
+            model=model,
             output_type=_structured_output_type(CandidateRanking, provider),
             system_prompt=candidate_rerank_system_prompt,
             output_retries=2,
