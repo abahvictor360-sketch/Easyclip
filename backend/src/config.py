@@ -33,6 +33,14 @@ class Config:
         # so Open in editor and re-renders skip the download.
         self.keep_source_videos = os.getenv("KEEP_SOURCE_VIDEOS", "false").strip().lower() in {"1", "true", "yes"}
         self.freesound_api_key = self._get_optional_env("FREESOUND_API_KEY")
+        # ElevenLabs generates sound effects and instrumental music on demand.
+        self.elevenlabs_api_key = self._get_optional_env("ELEVENLABS_API_KEY")
+        # Which sounds ElevenLabs makes: "effects", "music", both (default) or "none".
+        self.elevenlabs_sounds = {
+            part.strip().lower()
+            for part in (os.getenv("ELEVENLABS_SOUNDS") or "effects,music").split(",")
+            if part.strip()
+        }
         self.audio_library_dir = self._get_optional_env("AUDIO_LIBRARY_DIR") or "/app/audio"
         self.music_volume = float(os.getenv("MUSIC_VOLUME", "0.14"))
         self.sfx_volume = float(os.getenv("SFX_VOLUME", "0.55"))

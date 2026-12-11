@@ -4,6 +4,9 @@ Sounds come from two places:
 
 - AUDIO_LIBRARY_DIR/music and AUDIO_LIBRARY_DIR/sfx: audio files the user adds
   (for example Pixabay downloads, whose file names describe the sound).
+- ElevenLabs, when ELEVENLABS_API_KEY is set: effects and instrumental music
+  are generated from the plan's words, sized to the clip. ELEVENLABS_SOUNDS
+  picks which ("effects", "music", both by default, or "none").
 - Freesound.org, when FREESOUND_API_KEY is set. Only CC0 sounds are used, so
   clips need no attribution. Previews are cached under AUDIO_LIBRARY_DIR/.cache.
 
@@ -32,6 +35,14 @@ logger = logging.getLogger(__name__)
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
 FREESOUND_SEARCH_URL = "https://freesound.org/apiv2/search/text/"
 FREESOUND_CC0_FILTER = 'license:"Creative Commons 0"'
+ELEVENLABS_SFX_URL = "https://api.elevenlabs.io/v1/sound-generation"
+ELEVENLABS_MUSIC_URL = "https://api.elevenlabs.io/v1/music"
+# Short one-shot effects; risers and applause need a little longer.
+ELEVENLABS_SFX_SECONDS = 1.5
+ELEVENLABS_LONG_SFX = {"riser", "applause", "shimmer", "crowd"}
+# Music is generated a little longer than the clip, within the API's limits.
+ELEVENLABS_MUSIC_MIN_MS = 10_000
+ELEVENLABS_MUSIC_MAX_MS = 300_000
 MAX_EFFECTS = 4
 # Effects closer together than this sound cluttered, so later ones are dropped.
 MIN_EFFECT_GAP_SECONDS = 4.0
@@ -163,11 +174,79 @@ def download_freesound_preview(sound: Dict[str, Any]) -> Optional[Path]:
         return None
 
 
-def resolve_sound(kind: str, query: str, seed: str) -> Optional[Dict[str, Any]]:
-    """Pick a file: a matching local file first, then Freesound, then any local music."""
+# Kinds the key was refused for (missing permission, no credit); skipped until restart.
+_ELEVENLABS_REFUSED: set[str] = set()
+
+
+def _elevenlabs_enabled(kind: str) -> bool:
+    config = get_config()
+    wanted = "music" if kind == "music" else "effects"
+    return (
+        bool(config.elevenlabs_api_key)
+        and wanted in config.elevenlabs_sounds
+        and wanted not in _ELEVENLABS_REFUSED
+    )
+
+
+def generate_elevenlabs_sound(kind: str, query: str, duration: float = 0.0) -> Optional[Path]:
+    """Generate an effect or instrumental music with ElevenLabs; cached by request."""
+    config = get_config()
+    if not _elevenlabs_enabled(kind) or not query.strip():
+        return None
+    if kind == "music":
+        length_ms = int(min(max((duration + 2.0) * 1000, ELEVENLABS_MUSIC_MIN_MS), ELEVENLABS_MUSIC_MAX_MS))
+        # Round up to 5 s so clips of similar length share one cached track.
+        length_ms = -(-length_ms // 5000) * 5000
+        url = ELEVENLABS_MUSIC_URL
+        body: Dict[str, Any] = {
+            "prompt": f"{query}, instrumental background music for a short video, no vocals, steady mood",
+            "music_length_ms": length_ms,
+            "force_instrumental": True,
+        }
+    else:
+        seconds = 3.0 if set(query.lower().split()) & ELEVENLABS_LONG_SFX else ELEVENLABS_SFX_SECONDS
+        url = ELEVENLABS_SFX_URL
+        body = {"text": f"{query} sound effect", "duration_seconds": seconds, "prompt_influence": 0.6}
+    digest = hashlib.sha1(json.dumps([kind, body], sort_keys=True).encode()).hexdigest()[:16]
+    cache_dir = Path(config.audio_library_dir) / ".cache" / "elevenlabs"
+    target = cache_dir / f"{kind}-{digest}.mp3"
+    if target.is_file() and target.stat().st_size > 0:
+        return target
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    partial = target.with_suffix(".part")
+    try:
+        response = requests.post(
+            url,
+            params={"output_format": "mp3_44100_128"},
+            headers={"xi-api-key": config.elevenlabs_api_key, "Content-Type": "application/json"},
+            json=body,
+            timeout=240 if kind == "music" else 60,
+        )
+        if response.status_code in (401, 402, 403):
+            _ELEVENLABS_REFUSED.add("music" if kind == "music" else "effects")
+        if response.status_code != 200:
+            logger.warning(
+                "ElevenLabs %s failed for %r: HTTP %s %s",
+                kind, query, response.status_code, response.text[:200],
+            )
+            return None
+        partial.write_bytes(response.content)
+        partial.replace(target)
+        return target
+    except Exception as exc:
+        logger.warning("ElevenLabs %s failed for %r: %s", kind, query, exc)
+        partial.unlink(missing_ok=True)
+        return None
+
+
+def resolve_sound(kind: str, query: str, seed: str, duration: float = 0.0) -> Optional[Dict[str, Any]]:
+    """Pick a file: a matching local file, then ElevenLabs, then Freesound, then any local music."""
     local_path, overlap = find_local_audio(kind, query, seed)
     if local_path and overlap > 0:
         return {"path": local_path, "source": "local", "name": local_path.name}
+    generated = generate_elevenlabs_sound(kind, query, duration)
+    if generated:
+        return {"path": generated, "source": "elevenlabs", "name": query}
     sound = search_freesound(kind, query)
     if sound:
         path = download_freesound_preview(sound)
@@ -356,7 +435,9 @@ async def apply_sound_design(
     seed = clip_path.stem
 
     music_sound = (
-        await run_in_thread(resolve_sound, "music", plan.music_keywords, seed) if music else None
+        await run_in_thread(resolve_sound, "music", plan.music_keywords, seed, duration)
+        if music
+        else None
     )
     effect_sounds: List[Tuple[float, Dict[str, Any]]] = []
     if effects:
@@ -367,7 +448,7 @@ async def apply_sound_design(
 
     if not music_sound and not effect_sounds:
         logger.info(
-            "No sounds found for %s (music %r); add files to %s or set FREESOUND_API_KEY",
+            "No sounds found for %s (music %r); add files to %s or set ELEVENLABS_API_KEY / FREESOUND_API_KEY",
             clip_path.name, plan.music_keywords, get_config().audio_library_dir,
         )
         return None
